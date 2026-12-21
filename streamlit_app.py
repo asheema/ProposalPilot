@@ -187,6 +187,7 @@ def main():
             st.rerun()
         st.divider()
         
+
 st.subheader("Ask the discovery transcript")
 
 question = st.text_input(
@@ -195,13 +196,25 @@ question = st.text_input(
 )
 
 if st.button("Ask", disabled=not question.strip()):
+
     from app.services.qa_assistant import answer_question
 
-    with st.spinner("AI Agent is searching the uploaded document..."):
-        answer = answer_question(sid, question.strip())
+    session_id = st.session_state.get("proposal_session_id")
 
-    st.markdown("### Agent's Answer")
-    st.write(answer)
+    if not session_id:
+        st.error("Please upload your document and run the four-agent workflow first.")
+
+    else:
+        with st.spinner("AI Agent is searching the uploaded document..."):
+
+            answer = answer_question(
+                session_id,
+                question.strip()
+            )
+
+        st.markdown("### Agent's Answer")
+        st.write(answer)
+
 
     with facts_tab:
         st.subheader("Extracted client profile")
