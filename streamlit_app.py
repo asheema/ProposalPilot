@@ -190,59 +190,138 @@ def main():
 
 st.subheader("Ask the discovery transcript")
 
-question = st.text_input(
-    "Ask anything about the uploaded document",
-    placeholder="What are the client's main requirements?"
-)
+    with proposal_tab:
+        col1, col2 = st.columns([1.55, 1])
 
-if st.button("Ask", disabled=not question.strip()):
+        with col1:
+            st.subheader("Proposal draft")
+            for title, body in sections.items():
+                with st.expander(
+                    title,
+                    expanded=title.lower() in (
+                        "executive summary",
+                        "proposed solution"
+                    )
+                ):
+                    st.write(body)
 
-    from app.services.qa_assistant import answer_question
+        with col2:
+            st.subheader("QA review")
+            result = st.session_state.get("last_result", {})
+            issues = result.get("qa_issues", [])
 
-    session_id = st.session_state.get("proposal_session_id")
+            if issues:
+                for issue in issues:
+                    st.warning(issue)
+            else:
+                st.info("No QA flags are available.")
 
-    if not session_id:
-        st.error("Please upload your document and run the four-agent workflow first.")
-
-    else:
-        with st.spinner("AI Agent is searching the uploaded document..."):
-
-            answer = answer_question(
-                session_id,
-                question.strip()
+            st.subheader("Export DOCX")
+            path = (
+                st.session_state.get("last_docx_path")
+                or session.get("latest_docx")
             )
 
-        st.markdown("### Agent's Answer")
-        st.write(answer)
+            if path and Path(path).exists():
+                st.download_button(
+                    "Download formatted proposal",
+                    Path(path).read_bytes(),
+                    file_name=f"proposal_{sid[:8]}.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    type="primary",
+                    use_container_width=True
+                )
 
+        st.divider()
+        st.subheader("Ask the discovery transcript")
+
+        question = st.text_input(
+            "Ask anything about the uploaded document",
+            placeholder="What are the client's main requirements?"
+        )
+
+        if st.button("Ask", disabled=not question.strip()):
+            from app.services.qa_assistant import answer_question
+
+            with st.spinner("Searching the uploaded document..."):
+                answer = answer_question(sid, question.strip())
+
+            st.markdown("### Agent's Answer")
+            st.write(answer)
 
     with facts_tab:
         st.subheader("Extracted client profile")
-        fields=[("Company",profile.company_name),("Industry",profile.industry),("Problem",profile.problem),
-                ("Budget",profile.budget),("Timeline",profile.timeline),("Goals",", ".join(profile.goals) or None),
-                ("Stakeholders",", ".join(profile.stakeholders) or None)]
-        cols=st.columns(3)
-        for i,(label,value) in enumerate(fields): cols[i%3].metric(label,value or "Not identified")
-        if profile.missing_fields: st.warning("Missing information: "+", ".join(profile.missing_fields))
-        if profile.ambiguities: st.warning("Ambiguities: "+"; ".join(profile.ambiguities))
-        for key,snippets in profile.evidence.items():
+
+        fields = [
+            ("Company", profile.company_name),
+            ("Industry", profile.industry),
+            ("Problem", profile.problem),
+            ("Budget", profile.budget),
+            ("Timeline", profile.timeline),
+            ("Goals", ", ".join(profile.goals) or None),
+            ("Stakeholders", ", ".join(profile.stakeholders) or None)
+        ]
+
+        cols = st.columns(3)
+
+        for i, (label, value) in enumerate(fields):
+            cols[i % 3].metric(label, value or "Not identified")
+
+        if profile.missing_fields:
+            st.warning(
+                "Missing information: " +
+                ", ".join(profile.missing_fields)
+            )
+
+        if profile.ambiguities:
+            st.warning(
+                "Ambiguities: " +
+                "; ".join(profile.ambiguities)
+            )
+
+        for key, snippets in profile.evidence.items():
             if snippets:
-                with st.expander(key.replace("_"," ").title()):
-                    for snippet in snippets: st.write(f"“{snippet}”")
+                with st.expander(key.replace("_", " ").title()):
+                    for snippet in snippets:
+                        st.write(f"“{snippet}”")
+
     with rag_tab:
         st.subheader("Retrieved semantic references")
-        hits=st.session_state.get("last_result",{}).get("context",[])
-        if not hits: st.info("Reference snippets appear after generation. Chroma remains available for future retrieval.")
-        for i,hit in enumerate(hits,1):
-            meta=hit.get("metadata",{})
-            st.markdown(f"**{i}. {meta.get('filename','Reference')}** · {meta.get('industry','Unknown')} · distance `{hit.get('distance',0):.3f}`")
-            st.write(hit.get("text",""))
+
+        hits = st.session_state.get(
+            "last_result", {}
+        ).get("context", [])
+
+        if not hits:
+            st.info("Reference snippets appear after generation.")
+
+        for i, hit in enumerate(hits, 1):
+            meta = hit.get("metadata", {})
+
+            st.markdown(
+                f"**{i}. {meta.get('filename', 'Reference')}**"
+                f" · {meta.get('industry', 'Unknown')}"
+            )
+
+            st.write(hit.get("text", ""))
             st.divider()
+
     with history_tab:
         st.subheader("Persisted project state")
-        st.json({"status":session.get("status"),"created":session.get("created_at"),"updated":session.get("updated_at"),
-                 "transcript_characters":len(session.get("transcript","")),"proposal_sections":len(sections)})
-        with st.expander("View transcript"): st.text(session.get("transcript",""))
+
+        st.json({
+            "status": session.get("status"),
+            "created": session.get("created_at"),
+            "updated": session.get("updated_at"),
+            "transcript_characters": len(
+                session.get("transcript", "")
+            ),
+            "proposal_sections": len(sections)
+        })
+
+        with st.expander("View transcript"):
+            st.text(session.get("transcript", ""))
+
 
 if __name__=="__main__":
     main()
