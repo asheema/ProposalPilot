@@ -2,10 +2,10 @@ import os, json, sys
 from pathlib import Path
 import streamlit as st
 
-# Load Streamlit Cloud secrets before importing the core application's settings.
-for key in ("OPENAI_API_KEY","OPENAI_MODEL","OPENAI_EMBEDDING_MODEL","DATABASE_PATH",
-            "CHROMA_PATH","PROPOSAL_SEED_DIR","OUTPUT_DIR","SLACK_BOT_TOKEN",
-            "SLACK_APP_TOKEN","SLACK_SIGNING_SECRET"):
+for key in ("GROQ_API_KEY", "GROQ_MODEL", "DATABASE_PATH",
+            "CHROMA_PATH", "PROPOSAL_SEED_DIR", "OUTPUT_DIR",
+            "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN",
+            "SLACK_SIGNING_SECRET"):
     try:
         if key in st.secrets and st.secrets[key] is not None:
             os.environ[key] = str(st.secrets[key])
@@ -91,7 +91,7 @@ def main():
         st.exception(exc)
         st.stop()
     if not llm.available:
-        st.warning("Add OPENAI_API_KEY under Streamlit → App settings → Secrets for AI extraction, proposal writing, Q&A and revisions. Without it, only conservative fallback behavior is available.")
+        st.warning("Add GROQ_API_KEY under Streamlit → App settings → Secrets for AI extraction, proposal writing, Q&A and revisions. Without it, only conservative fallback behavior is available.")
 
     sid = st.session_state.get("proposal_session_id")
     session = store.get_session(sid) if sid else None
@@ -189,7 +189,7 @@ def main():
         st.subheader("Ask the discovery transcript")
         question=st.text_input("Question",placeholder="What did the client say about their deadline?")
         if st.button("Ask",disabled=not question.strip()):
-            if not llm.available: st.error("Configure OPENAI_API_KEY to enable Q&A.")
+            if not llm.available: st.error("Configure GROQ_API_KEY to enable Q&A.")
             else:
                 answer=llm.ask("Answer using ONLY the discovery transcript and extracted profile. If absent, say not specified. Include a short supporting quote when possible.",
                     json.dumps({"question":question,"transcript":session.get("transcript",""),"profile":profile.model_dump()}),temperature=0.1)
