@@ -28,7 +28,7 @@ class ProposalOrchestrator:
         profile=__import__('app.models',fromlist=['ClientProfile']).ClientProfile.model_validate_json(s['profile_json'])
         sections=json.loads(s['sections_json'] or '{}')
         if not sections: raise ValueError('No proposal draft exists yet')
-        if not __import__('app.services.llm',fromlist=['llm']).llm.available: raise RuntimeError('OPENAI_API_KEY is required for AI revisions')
+        if not __import__('app.services.llm',fromlist=['llm']).llm.available: raise RuntimeError('GROQ_API_KEY is required for AI revisions')
         # Resolve a target section with a small classification call; edit exactly one section.
         from app.services.llm import llm
         names=list(sections)
