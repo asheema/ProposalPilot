@@ -23,7 +23,7 @@ class WriterAgent:
             return {s:str(data.get(s,'To be confirmed with the client.')) for s in outline}
         except Exception:return {s:'Draft content requires regeneration. No client facts have been assumed.' for s in outline}
     def revise_section(self,section,old_text,instruction,profile,transcript,context):
-        if not llm.available:return old_text+'\n\nRevision requested: '+instruction+'\nPlease configure OPENAI_API_KEY to apply an AI revision.'
+        if not llm.available:return old_text+'\n\nRevision requested: '+instruction+'\nPlease configure GROQ_API_KEY to apply an AI revision.'
         return llm.ask('Revise only the requested proposal section. Preserve all other sections. Do not introduce unsupported facts, budget figures, deadlines, or commitments. Return only the revised section text.',json.dumps({'section':section,'current_text':old_text,'requested_change':instruction,'client_facts':profile.model_dump(),'transcript':transcript,'references':[x['text'] for x in context]}),temperature=0.25) or old_text
     def _fallback(self,section,p):
         if section.lower()=='cover':return f"Proposal for {p.company_name or '[Client name to confirm]'}\nPrepared following discovery discussion."
