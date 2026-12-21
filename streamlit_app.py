@@ -186,14 +186,23 @@ def main():
             st.success(f"Updated only: {revised['changed_section']}")
             st.rerun()
         st.divider()
-        st.subheader("Ask the discovery transcript")
-        question=st.text_input("Question",placeholder="What did the client say about their deadline?")
-        if st.button("Ask",disabled=not question.strip()):
-            if not llm.available: st.error("Configure GROQ_API_KEY to enable Q&A.")
-            else:
-                answer=llm.ask("Answer using ONLY the discovery transcript and extracted profile. If absent, say not specified. Include a short supporting quote when possible.",
-                    json.dumps({"question":question,"transcript":session.get("transcript",""),"profile":profile.model_dump()}),temperature=0.1)
-                st.info(answer or "No answer generated.")
+        
+st.subheader("Ask the discovery transcript")
+
+question = st.text_input(
+    "Ask anything about the uploaded document",
+    placeholder="What are the client's main requirements?"
+)
+
+if st.button("Ask", disabled=not question.strip()):
+    from app.services.qa_assistant import answer_question
+
+    with st.spinner("AI Agent is searching the uploaded document..."):
+        answer = answer_question(sid, question.strip())
+
+    st.markdown("### Agent's Answer")
+    st.write(answer)
+
     with facts_tab:
         st.subheader("Extracted client profile")
         fields=[("Company",profile.company_name),("Industry",profile.industry),("Problem",profile.problem),
