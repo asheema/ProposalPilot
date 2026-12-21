@@ -1,26 +1,90 @@
-import json
-from app.services.llm import llm
-from app.services.qa_tools import TOOL_SCHEMAS,TOOL_IMPL
-from app.db import store
-from app.services.vector_store import index
 
-def answer_question(session_id,question):
-    s=store.get_session(session_id)
-    if not s:return 'I could not find the saved session. Upload a transcript to start one.'
-    if llm.available:
-        # Real function/tool calling: model selects semantic transcript search and/or profile lookup.
-        messages=[{'role':'system','content':'Answer consultant questions using only the client transcript and saved profile. Call the available tools to retrieve evidence. If evidence is absent, say it is not specified; never guess.'},{'role':'user','content':question}]
-        try:
-            r=llm.client.chat.completions.create(model=llm.client and __import__('app.config',fromlist=['settings']).settings.groq_model,messages=messages,tools=TOOL_SCHEMAS,tool_choice='auto')
-            msg=r.choices[0].message
-            if msg.tool_calls:
-                messages.append(msg)
-                for call in msg.tool_calls:
-                    args=json.loads(call.function.arguments); result=TOOL_IMPL[call.function.name](**args)
-                    messages.append({'role':'tool','tool_call_id':call.id,'content':result})
-                final=llm.client.chat.completions.create(model=__import__('app.config',fromlist=['settings']).settings.groq_model,messages=messages)
-                return final.choices[0].message.content or 'No supported answer found.'
-            return msg.content or 'No supported answer found.'
-        except Exception as e: return f'I could not retrieve an evidence-backed answer: {e}'
-    hits=index.search(question,source_type='transcript',top_k=3)
-    return 'AI question answering requires GROQ_API_KEY. Relevant transcript excerpts:\n'+'\n'.join(x['text'] for x in hits) if hits else 'The transcript does not contain a retrievable answer.'
+import json
+
+from app.services.llm import llm
+from app.config import settings
+from app.services.qa_tools import TOOL_SCHEMAS, TOOL_IMPL
+from app.db import store
+
+
+def answer_question(session_id, question):
+    session = store.get_session(session_id)
+
+    if not session:
+        return "Project session not found."
+
+    if not llm.available:
+        return "Groq is not configured. Please check GROQ_API_KEY."
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are ProposalPilot's client intelligence agent. "
+                "Answer the user's question using the uploaded client "
+                "transcript and saved client profile. "
+                "Use the available tools to retrieve evidence. "
+                "Never invent client facts. If information is missing, "
+                "clearly say it was not specified. "
+                "You must provide the final answer yourself."
+            )
+        },
+        {
+            "role": "user",
+            "content": (
+                f"Project session ID: {session_id}\n"
+                f"Question: {question}"
+            )
+        }
+    ]
+
+    try:
+        # Allow Groq to select and call the available tools.
+        for _ in range(5):
+            response = llm.client.chat.completions.create(
+                model=settings.groq_model,
+                messages=messages,
+                tools=TOOL_SCHEMAS,
+                tool_choice="auto",
+                temperature=0.1
+            )
+
+            message = response.choices[0].message
+
+            if not message.tool_calls:
+                return message.content or "Groq returned an empty answer."
+
+            messages.append(message)
+
+            for tool_call in message.tool_calls:
+                tool_name = tool_call.function.name
+
+                if tool_name not in TOOL_IMPL:
+                    result = {"error": "Unknown tool"}
+                else:
+                    try:
+                        arguments = json.loads(
+                            tool_call.function.arguments or "{}"
+                        )
+
+                        arguments["session_id"] = session_id
+
+                        result = TOOL_IMPL[tool_name](**arguments)
+
+                    except Exception as tool_error:
+                        result = {"error": str(tool_error)}
+
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": (
+                        result if isinstance(result, str)
+                        else json.dumps(result, ensure_ascii=False)
+                    )
+                })
+
+        return "Groq could not complete the tool-calling sequence."
+
+    except Exception as error:
+        return f"Groq answer generation failed: {error}"
+
