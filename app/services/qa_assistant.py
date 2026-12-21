@@ -1,4 +1,5 @@
 
+
 import json
 
 from app.services.llm import llm
@@ -14,32 +15,25 @@ def answer_question(session_id, question):
         return "Project session not found."
 
     if not llm.available:
-        return "Groq is not configured. Please check GROQ_API_KEY."
+        return "Groq is not configured. Check GROQ_API_KEY."
 
     messages = [
         {
             "role": "system",
             "content": (
                 "You are ProposalPilot's client intelligence agent. "
-                "Answer the user's question using the uploaded client "
-                "transcript and saved client profile. "
-                "Use the available tools to retrieve evidence. "
-                "Never invent client facts. If information is missing, "
-                "clearly say it was not specified. "
-                "You must provide the final answer yourself."
+                "Use the tools to search the uploaded client transcript "
+                "and saved client profile. Answer using retrieved evidence. "
+                "Never invent facts. If information is missing, say so."
             )
         },
         {
             "role": "user",
-            "content": (
-                f"Project session ID: {session_id}\n"
-                f"Question: {question}"
-            )
+            "content": question
         }
     ]
 
     try:
-        # Allow Groq to select and call the available tools.
         for _ in range(5):
             response = llm.client.chat.completions.create(
                 model=settings.groq_model,
@@ -67,12 +61,16 @@ def answer_question(session_id, question):
                             tool_call.function.arguments or "{}"
                         )
 
+                        # Always supply these values, even if Groq omits them.
                         arguments["session_id"] = session_id
+
+                        if tool_name == "search_client_transcript":
+                            arguments.setdefault("question", question)
 
                         result = TOOL_IMPL[tool_name](**arguments)
 
-                    except Exception as tool_error:
-                        result = {"error": str(tool_error)}
+                    except Exception as error:
+                        result = {"error": str(error)}
 
                 messages.append({
                     "role": "tool",
