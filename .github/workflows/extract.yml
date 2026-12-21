@@ -10,7 +10,6 @@ permissions:
 jobs:
   extract:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,7 +25,18 @@ jobs:
 
           mkdir extracted
           unzip -q "$ZIP" -d extracted
-          cp -a extracted/proposal_agent/. .
+
+          APP_FILE=$(find extracted -name "streamlit_app.py" -print -quit)
+
+          if [ -z "$APP_FILE" ]; then
+            echo "streamlit_app.py not found in ZIP"
+            find extracted -maxdepth 4 -type f
+            exit 1
+          fi
+
+          SOURCE_DIR=$(dirname "$APP_FILE")
+          cp -a "$SOURCE_DIR"/. .
+
           rm -rf extracted
 
       - name: Save extracted files
